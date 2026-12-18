@@ -69,6 +69,30 @@
   }
 }
 
+@layer components {
+  .card { @apply rounded-card border border-line bg-paper-raised p-5 sm:p-6; }
+
+  .field {
+    @apply w-full min-h-11 rounded-xl border border-line bg-paper-raised px-3 text-sm text-ink
+      placeholder:text-ink-soft/70 focus-visible:border-accent;
+  }
+  .field-label { @apply block text-sm font-semibold text-ink; }
+  .field-hint { @apply mt-1 block text-xs text-ink-soft; }
+
+  .btn-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-5
+      text-sm font-semibold text-white transition-colors hover:bg-accent-ink disabled:opacity-60;
+  }
+  .btn-dark {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-walnut px-4
+      text-sm font-semibold text-paper transition-colors hover:bg-walnut-soft disabled:opacity-60;
+  }
+  .btn-outline {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line
+      bg-paper-raised px-4 text-sm font-semibold text-ink transition-colors hover:bg-paper disabled:opacity-60;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Plus, Save, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, LogOut, Plus, Save, ShieldCheck, Sparkles, X } from 'lucide-react';
 import {
   BRAND_CANDIDATES,
   DEFAULT_SEASONAL_COLLECTIONS,
@@ -8,16 +8,17 @@ import {
 } from '../config/app-config';
 import { useAuth } from '../context/AuthContext';
 import { updateUserCollections, updateUserShopSettings } from '../services/firestoreService';
-import type { ProfitMode } from '../types/models';
+import type { AppRoute, ProfitMode } from '../types/models';
 import { BrandFlourish } from '../components/BrandFlourish';
 import { PWAInstallButton } from '../components/PWAControls';
 
 interface SettingsViewProps {
+  onNavigate: (route: AppRoute) => void;
   onReplayOnboarding?: () => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onReplayOnboarding }) => {
-  const { user, profile, plan, upgradeToPro, switchToFreeTier } = useAuth();
+export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate, onReplayOnboarding }) => {
+  const { user, profile, plan, upgradeToPro, switchToFreeTier, signOutUser } = useAuth();
 
   const [displayName, setDisplayName] = useState('');
   const [shopName, setShopName] = useState('My Woodshop');
@@ -482,6 +483,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onReplayOnboarding }
               Install {SITE_CONFIG.brand.name} directly onto your phone home screen for one-tap pricing in the woodshop or at outdoor craft shows.
             </p>
             <PWAInstallButton />
+          </section>
+
+          {/* Account Actions (visible on mobile & desktop) */}
+          <section className="card space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-ink">Account</h2>
+              {user?.email && (
+                <p className="mt-0.5 truncate text-xs text-ink-soft">Signed in as {user.email}</p>
+              )}
+            </div>
+            <div className="space-y-2.5 border-t border-line pt-4">
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="flex w-full min-h-11 items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-paper-raised"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <ExternalLink className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+                  Public pricing guides
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                className="btn-outline w-full justify-start hover:border-red-200 hover:bg-red-50 hover:text-red-800"
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
           </section>
         </div>
       </div>

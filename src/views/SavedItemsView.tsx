@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -38,9 +38,16 @@ import { ImageWithFallback } from '../components/ImageWithFallback';
 interface SavedItemsViewProps {
   onEditItem: (item: WoodItem) => void;
   onNavigate: (route: AppRoute) => void;
+  initialToast?: string | null;
+  onClearInitialToast?: () => void;
 }
 
-export const SavedItemsView: React.FC<SavedItemsViewProps> = ({ onEditItem, onNavigate }) => {
+export const SavedItemsView: React.FC<SavedItemsViewProps> = ({
+  onEditItem,
+  onNavigate,
+  initialToast,
+  onClearInitialToast,
+}) => {
   const { user, profile, items, plan, dataLoading } = useAuth();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ItemStatus>('all');
@@ -64,6 +71,12 @@ export const SavedItemsView: React.FC<SavedItemsViewProps> = ({ onEditItem, onNa
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
   };
+
+  useEffect(() => {
+    if (!initialToast) return;
+    showToast(initialToast);
+    onClearInitialToast?.();
+  }, [initialToast, onClearInitialToast]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();

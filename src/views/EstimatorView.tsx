@@ -19,6 +19,7 @@ import {
   calculateChannelPricing,
   formatCurrency,
   solveProfitTargetForPrice,
+  type ChannelBreakdown,
 } from '../lib/pricing';
 import {
   createPriceComp,
@@ -48,7 +49,7 @@ interface EstimatorViewProps {
   editingItem: WoodItem | null;
   seedExample: ProjectExample | null;
   onClearSeed: () => void;
-  onSaved: (itemId: string) => void;
+  onSaved: (itemId: string, message?: string) => void;
   onNavigate: (route: AppRoute) => void;
 }
 
@@ -80,6 +81,148 @@ const ALL_CHANNELS: Array<{ key: ChannelKey; label: string }> = [
   { key: 'bundle', label: 'Bundle Set' },
 ];
 
+function getChannelPriceInfo(
+  key: ChannelKey,
+  calc: ChannelBreakdown
+): { name: string; price: number } {
+  switch (key) {
+    case 'craft_fair':
+      return { name: 'Craft Fair', price: calc.craftFairPrice };
+    case 'shipped':
+      return { name: 'Shipped Small', price: calc.shippedPrice };
+    case 'bundle':
+      return { name: 'Bundle Set', price: calc.bundlePrice };
+    case 'marketplace':
+    default:
+      return { name: 'Marketplace', price: calc.marketplacePrice };
+  }
+}
+
+interface PriceSummaryProps {
+  pinnedChannelKeys: ChannelKey[];
+  calc: ChannelBreakdown;
+  isEdit: boolean;
+}
+
+const PriceSummary: React.FC<PriceSummaryProps> = ({ pinnedChannelKeys, calc, isEdit }) => {
+  const orderedKeys: ChannelKey[] = ALL_CHANNELS.map((c) => c.key).filter((key) =>
+    pinnedChannelKeys.includes(key)
+  );
+  const displayKeys: ChannelKey[] = orderedKeys.length > 0 ? orderedKeys : ['marketplace'];
+  const primary = getChannelPriceInfo(displayKeys[0], calc);
+  const otherChannels = displayKeys.slice(1, 4).map((key) => getChannelPriceInfo(key, calc));
+
+  const healthColorClass =
+    calc.healthStatus === 'Below Cost'
+      ? 'text-red-300'
+      : calc.healthStatus === 'Tight'
+        ? 'text-glow'
+        : 'text-emerald-300';
+
+  return (
+    <div className="bg-walnut text-paper rounded-card p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-stone-300">Your prices</p>
+        {isEdit && <span className="text-xs text-stone-300">Editing saved piece</span>}
+      </div>
+
+      <div>
+        <p className="text-sm text-paper">{primary.name}</p>
+        <p className="money mt-1 text-5xl text-glow">{formatCurrency(primary.price)}</p>
+      </div>
+
+      {otherChannels.length > 0 && (
+        <div className="space-y-2 border-t border-walnut-soft pt-3.5">
+          {otherChannels.map((ch) => (
+            <div key={ch.name} className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-stone-300">{ch.name}</span>
+              <span className="money text-paper">{formatCurrency(ch.price)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 border-t border-walnut-soft pt-3.5 text-sm">
+        <span className="text-stone-300">Net profit per piece</span>
+        <span className={`money ${healthColorClass}`}>
+          {formatCurrency(calc.desiredProfit)} · {calc.healthStatus}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+interface DecimalInputProps {
+  value: number;
+  onChange: (next: number) => void;
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  className?: string;
+}
+
+const DecimalInput: React.FC<DecimalInputProps> = ({
+  value,
+  onChange,
+  min = 0,
+  max,
+  integer = false,
+  className = '',
+}) => {
+  const [draft, setDraft] = useState<string>(() => String(value));
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    if (!isFocused) {
+      setDraft(String(value));
+    }
+  }, [value, isFocused]);
+
+  const clampValue = (n: number) => {
+    let result = Number.isFinite(n) ? n : min;
+    if (integer) result = Math.round(result);
+    if (result < min) result = min;
+    if (max !== undefined && result > max) result = max;
+    return result;
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) {
+      return;
+    }
+    setDraft(raw);
+
+    if (raw !== '' && raw !== '.') {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) {
+        onChange(clampValue(parsed));
+      }
+    }
+  };
+
+  const handleBlur = () => {
+    setIsFocused(false);
+    const trimmed = draft.trim();
+    const parsed = trimmed === '' || trimmed === '.' ? min : Number(trimmed);
+    const committed = clampValue(parsed);
+    onChange(committed);
+    setDraft(String(committed));
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onFocus={() => setIsFocused(true)}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+};
+
 export const EstimatorView: React.FC<EstimatorViewProps> = ({
   editingItem,
   seedExample,
@@ -88,7 +231,8 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
   onNavigate,
 }) => {
   const { user, profile, plan, getAuthHeaders, recordAiUsage } = useAuth();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const libraryInputRef = useRef<HTMLInputElement | null>(null);
 
   const collections = profile?.collections?.length
     ? profile.collections
@@ -152,7 +296,6 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
   const [refreshingCopy, setRefreshingCopy] = useState(false);
   const [copiedListing, setCopiedListing] = useState(false);
   const [savedCompNotice, setSavedCompNotice] = useState<string | null>(null);
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Hydrate when editing an existing item or seeding from a public example
@@ -510,7 +653,6 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
 
     setSaving(true);
     setSaveError(null);
-    setSaveFeedback(null);
 
     try {
       const itemId = editingItem ? editingItem.id : generateDocId('item');
@@ -569,10 +711,10 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
         await createWoodItem(user.uid, payload, itemId);
       }
 
-      if (!saveFeedback) {
-        setSaveFeedback(editingItem ? 'Piece updated in your workshop.' : 'Piece saved to your workshop.');
-      }
-      onSaved(itemId);
+      onSaved(
+        itemId,
+        editingItem ? 'Piece updated in your workshop.' : 'Piece saved to your workshop.'
+      );
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save this piece.');
     } finally {
@@ -580,15 +722,24 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
     }
   };
 
+  const primaryChannelKey: ChannelKey =
+    ALL_CHANNELS.find((ch) => readyChannels.includes(ch.key))?.key ?? 'marketplace';
+  const primaryMobileChannel = getChannelPriceInfo(primaryChannelKey, calc);
+
   return (
-    <form onSubmit={handleSaveItem} className="space-y-6">
+    <>
+      <form
+        id="estimator-form"
+        onSubmit={handleSaveItem}
+        className={`space-y-6 ${!isLockedSold ? 'pb-40 lg:pb-0' : ''}`}
+      >
       {/* Header Row */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-            {editingItem ? `Edit: ${editingItem.title}` : 'AI Photo Estimator & Pricing Sheet'}
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {editingItem ? `Edit: ${editingItem.title}` : 'Price a piece'}
           </h1>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-ink-soft">
             Snap or upload a piece photo for US comp ranges, adjust your real shop math, and copy your listing.
           </p>
         </div>
@@ -598,7 +749,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/items')}
-              className="min-h-[44px] rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              className="btn-outline"
             >
               Back to Pieces
             </button>
@@ -606,9 +757,13 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
           <button
             type="submit"
             disabled={saving || isLockedSold}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-amber-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-800 disabled:opacity-60 whitespace-nowrap"
+            className="btn-primary whitespace-nowrap"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
             {editingItem ? 'Update Piece' : 'Save Piece'}
           </button>
         </div>
@@ -621,14 +776,11 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
         </div>
       )}
 
-      {saveFeedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          {saveFeedback}
-        </div>
-      )}
-
       {saveError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
           {saveError}
         </div>
       )}
@@ -638,15 +790,15 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
         {/* LEFT COLUMN (7 cols): Photo Estimator + Piece Specs + Shop Numbers */}
         <div className="space-y-6 lg:col-span-7">
           {/* 1. AI Photo Estimator Card */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-5">
+          <section className="card space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-stone-900">01. Photo & AI Comp Estimator</h2>
-                <p className="text-xs text-stone-500">
+                <h2 className="text-lg font-bold text-ink">01. Photo & AI Comp Estimator</h2>
+                <p className="text-xs text-ink-soft">
                   Upload a phone photo or test with a sample build to get US comp ranges and listing copy.
                 </p>
               </div>
-              <span className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1 font-mono text-xs font-semibold text-stone-700">
+              <span className="rounded-lg border border-line bg-paper px-3 py-1 font-mono text-xs font-semibold text-ink-soft">
                 {plan.aiQuotaLabel}
               </span>
             </div>
@@ -655,16 +807,29 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
               {/* Photo Preview / Upload Trigger */}
               <div className="sm:col-span-5">
                 <input
-                  ref={fileInputRef}
+                  ref={cameraInputRef}
                   type="file"
                   accept="image/*"
                   capture="environment"
-                  onChange={(e) => void handleFileSelect(e.target.files?.[0])}
+                  onChange={(e) => {
+                    void handleFileSelect(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <input
+                  ref={libraryInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    void handleFileSelect(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                   className="hidden"
                 />
                 {previewUrl ? (
                   <div className="space-y-2">
-                    <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
+                    <div className="overflow-hidden rounded-xl border border-line bg-paper">
                       <ImageWithFallback
                         src={previewUrl}
                         storagePath={existingStoragePath}
@@ -673,37 +838,63 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                         className="aspect-4/3 w-full object-cover"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      Replace Photo
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="btn-outline w-full px-2.5 text-xs"
+                      >
+                        <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Take photo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => libraryInputRef.current?.click()}
+                        className="btn-outline w-full px-2.5 text-xs"
+                      >
+                        <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Choose from library
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex aspect-4/3 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 p-4 text-center transition-colors hover:border-amber-700 hover:bg-amber-50/30"
-                  >
-                    <Camera className="h-7 w-7 text-amber-700" />
-                    <span className="text-sm font-semibold text-stone-900">Snap or Upload Photo</span>
-                    <span className="text-xs text-stone-500">JPG, PNG, or phone camera</span>
-                  </button>
+                  <div className="flex aspect-4/3 w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line bg-paper p-4 text-center">
+                    <Camera className="h-7 w-7 text-accent" aria-hidden="true" />
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-semibold text-ink">Add a piece photo</p>
+                      <p className="text-xs text-ink-soft">JPG, PNG, or phone camera</p>
+                    </div>
+                    <div className="flex w-full flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="btn-outline w-full px-3 text-xs"
+                      >
+                        <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Take photo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => libraryInputRef.current?.click()}
+                        className="btn-outline w-full px-3 text-xs"
+                      >
+                        <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Choose from library
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {/* Quick Sample Photos */}
                 <div className="mt-3">
-                  <p className="text-[11px] font-medium text-stone-500">Or try a sample workshop build:</p>
+                  <p className="text-xs font-medium text-ink-soft">Or try a sample workshop build:</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {SAMPLE_PHOTOS.map((sp) => (
                       <button
                         key={sp.label}
                         type="button"
                         onClick={() => void handleUseSamplePhoto(sp)}
-                        className="min-h-[32px] rounded-md border border-stone-200 bg-stone-50 px-2.5 text-[11px] font-medium text-stone-700 hover:border-stone-400 hover:bg-stone-100"
+                        className="btn-outline px-3 text-xs"
                       >
                         {sp.label}
                       </button>
@@ -715,7 +906,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
               {/* Piece Metadata Inputs */}
               <div className="space-y-3 sm:col-span-7">
                 <div>
-                  <label htmlFor="piece-title" className="block text-xs font-semibold text-stone-700">
+                  <label htmlFor="piece-title" className="field-label">
                     Piece Name
                   </label>
                   <input
@@ -726,13 +917,13 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g., Black Walnut End-Grain Cutting Board"
-                    className="mt-1 w-full min-h-[42px] rounded-lg border border-stone-300 px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                    className="field mt-1"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="piece-wood" className="block text-xs font-semibold text-stone-700">
+                    <label htmlFor="piece-wood" className="field-label">
                       Wood Species
                     </label>
                     <input
@@ -742,11 +933,11 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                       value={woodType}
                       onChange={(e) => setWoodType(e.target.value)}
                       placeholder="Walnut, Cedar, Oak..."
-                      className="mt-1 w-full min-h-[42px] rounded-lg border border-stone-300 px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                      className="field mt-1"
                     />
                   </div>
                   <div>
-                    <label htmlFor="piece-dims" className="block text-xs font-semibold text-stone-700">
+                    <label htmlFor="piece-dims" className="field-label">
                       Rough Size
                     </label>
                     <input
@@ -756,21 +947,21 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                       value={dimensions}
                       onChange={(e) => setDimensions(e.target.value)}
                       placeholder='e.g., 16" × 12" × 1.5"'
-                      className="mt-1 w-full min-h-[42px] rounded-lg border border-stone-300 px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                      className="field mt-1"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="piece-collection" className="block text-xs font-semibold text-stone-700">
+                    <label htmlFor="piece-collection" className="field-label">
                       Seasonal Collection
                     </label>
                     <select
                       id="piece-collection"
                       value={collectionName}
                       onChange={(e) => setCollectionName(e.target.value)}
-                      className="mt-1 w-full min-h-[42px] rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                      className="field mt-1"
                     >
                       {collections.map((c) => (
                         <option key={c} value={c}>
@@ -780,7 +971,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="piece-status" className="block text-xs font-semibold text-stone-700">
+                    <label htmlFor="piece-status" className="field-label">
                       Status
                     </label>
                     <select
@@ -788,7 +979,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                       value={status}
                       disabled={isLockedSold}
                       onChange={(e) => setStatus(e.target.value as ItemStatus)}
-                      className="mt-1 w-full min-h-[42px] rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-amber-700 focus:outline-none disabled:bg-stone-100"
+                      className="field mt-1 disabled:bg-paper"
                     >
                       <option value="draft">Draft</option>
                       <option value="priced">Priced</option>
@@ -799,7 +990,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="piece-notes" className="block text-xs font-semibold text-stone-700">
+                  <label htmlFor="piece-notes" className="field-label">
                     Finish & Shop Notes (Optional)
                   </label>
                   <textarea
@@ -809,7 +1000,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Juice groove, brass feet, food-safe beeswax finish, outdoor sealer..."
-                    className="mt-1 w-full rounded-lg border border-stone-300 p-2.5 text-sm text-stone-900 focus:border-amber-700 focus:outline-none"
+                    className="field mt-1 py-2.5"
                   />
                 </div>
 
@@ -817,17 +1008,17 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   type="button"
                   disabled={aiLoading}
                   onClick={() => void handleRunPhotoEstimate()}
-                  className="flex w-full min-h-[46px] items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-60"
+                  className="btn-dark w-full py-2.5"
                 >
                   {aiLoading ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
-                      Inspecting photo & US comps...
+                      <Loader2 className="h-4 w-4 animate-spin text-glow motion-reduce:animate-none" aria-hidden="true" />
+                      <span aria-live="polite">Inspecting photo & US comps...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="h-4 w-4 text-amber-400" />
-                      Analyze Photo & Estimate US Comp Range
+                      <Sparkles className="h-4 w-4 text-glow" aria-hidden="true" />
+                      <span aria-live="polite">Analyze Photo & Estimate US Comp Range</span>
                     </>
                   )}
                 </button>
@@ -835,16 +1026,19 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
             </div>
 
             {aiError && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800"
+              >
                 <div className="flex items-start gap-2 min-w-0 flex-1">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-800" aria-hidden="true" />
                   <span>{aiError}</span>
                 </div>
                 <button
                   type="button"
                   disabled={aiLoading}
                   onClick={() => void handleRunPhotoEstimate()}
-                  className="min-h-[34px] shrink-0 rounded-md border border-red-300 bg-white px-3 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
+                  className="btn-outline shrink-0 border-red-300 px-3 text-xs text-red-800 hover:bg-red-100"
                 >
                   Try Again
                 </button>
@@ -853,21 +1047,23 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
 
             {/* AI Estimate Output Panel */}
             {(compTypical > 0 || aiSummary) && (
-              <div className="border-t border-stone-200 pt-5 space-y-4">
+              <div className="border-t border-line pt-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-stone-900">Estimated US Comp Range</h3>
+                  <h3 className="text-sm font-bold text-ink">Estimated US Comp Range</h3>
                   <button
                     type="button"
                     onClick={() => void handleSaveCompReference()}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50"
+                    className="btn-outline px-3 text-xs"
                   >
-                    <BookmarkPlus className="h-3.5 w-3.5 text-amber-700" />
+                    <BookmarkPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                     Save to Comps Log
                   </button>
                 </div>
 
                 {savedCompNotice && (
-                  <p className="text-xs font-medium text-emerald-700">{savedCompNotice}</p>
+                  <p role="status" className="text-xs font-medium text-emerald-800">
+                    {savedCompNotice}
+                  </p>
                 )}
 
                 <div className="grid grid-cols-3 gap-3">
@@ -878,19 +1074,23 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   ].map((c) => (
                     <div
                       key={c.label}
-                      className={`rounded-xl border p-3.5 ${
-                        c.highlight ? 'border-amber-300 bg-amber-50/50' : 'border-stone-200 bg-stone-50'
+                      className={`rounded-card border p-3.5 ${
+                        c.highlight
+                          ? 'border-walnut bg-walnut text-paper'
+                          : 'border-line bg-paper text-ink'
                       }`}
                     >
-                      <p className="text-[11px] font-medium text-stone-600">{c.label}</p>
-                      <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-stone-900">
+                      <p className={`text-xs font-medium ${c.highlight ? 'text-paper/80' : 'text-ink-soft'}`}>
+                        {c.label}
+                      </p>
+                      <p className={`money mt-1 text-xl ${c.highlight ? 'text-glow' : 'text-ink'}`}>
                         {formatCurrency(c.value)}
                       </p>
                       <button
                         type="button"
                         disabled={c.value <= 0}
                         onClick={() => handleApplyCompPrice(c.value)}
-                        className="mt-2 w-full min-h-[34px] rounded-md border border-stone-300 bg-white px-2 text-[11px] font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50"
+                        className="btn-outline mt-2 w-full px-2 text-xs"
                       >
                         Apply to Math
                       </button>
@@ -899,16 +1099,16 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                 </div>
 
                 {aiSummary && (
-                  <div className="space-y-2 text-sm text-stone-700">
+                  <div className="space-y-2 text-sm text-ink-soft">
                     <p>{aiSummary}</p>
                     {aiResult?.sellingAngles && aiResult.sellingAngles.length > 0 && (
-                      <ul className="list-disc pl-5 text-xs text-stone-600 space-y-1">
+                      <ul className="list-disc pl-5 text-xs text-ink-soft space-y-1">
                         {aiResult.sellingAngles.map((angle) => (
                           <li key={angle}>{angle}</li>
                         ))}
                       </ul>
                     )}
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-ink-soft">
                       {aiResult?.regionalNote ||
                         'Note: Local US demand, metro pricing, season, lumber costs, and finish quality affect real sale prices.'}
                     </p>
@@ -919,20 +1119,20 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
           </section>
 
           {/* 2. Core Shop Costs & Profit Math */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-5">
+          <section className="card space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-stone-900">02. Your Real Shop Numbers</h2>
-                <p className="text-xs text-stone-500">
+                <h2 className="text-lg font-bold text-ink">02. Your Real Shop Numbers</h2>
+                <p className="text-xs text-ink-soft">
                   Materials + Labor + Desired Profit establish your honest base sale price.
                 </p>
               </div>
-              <div className="flex items-center gap-1 rounded-lg bg-stone-100 p-1">
+              <div className="flex items-center gap-1 rounded-xl border border-line bg-paper p-1">
                 <button
                   type="button"
                   onClick={() => setProfitMode('percent')}
-                  className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    profitMode === 'percent' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
+                  className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                    profitMode === 'percent' ? 'bg-paper-raised text-ink shadow-xs' : 'text-ink-soft hover:text-ink'
                   }`}
                 >
                   % Target
@@ -940,8 +1140,8 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setProfitMode('flat')}
-                  className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    profitMode === 'flat' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
+                  className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                    profitMode === 'flat' ? 'bg-paper-raised text-ink shadow-xs' : 'text-ink-soft hover:text-ink'
                   }`}
                 >
                   $ Flat Profit
@@ -951,99 +1151,91 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block">
-                <span className="text-xs font-semibold text-stone-700">Materials ($)</span>
-                <input
-                  type="number"
+                <span className="field-label">Materials ($)</span>
+                <DecimalInput
                   min={0}
                   max={100000}
-                  step="0.5"
                   value={materialsCost}
-                  onChange={(e) => setMaterialsCost(Number(e.target.value) || 0)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg border border-stone-300 px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-amber-700 focus:outline-none"
+                  onChange={setMaterialsCost}
+                  className="field mt-1 font-mono tabular-nums"
                 />
-                <span className="mt-1 block text-[11px] text-stone-500">Wood, glue, finish, hardware</span>
+                <span className="field-hint">Wood, glue, finish, hardware</span>
               </label>
 
               <label className="block">
-                <span className="text-xs font-semibold text-stone-700">Hours Spent</span>
-                <input
-                  type="number"
+                <span className="field-label">Hours Spent</span>
+                <DecimalInput
                   min={0}
                   max={1000}
-                  step="0.25"
                   value={hoursSpent}
-                  onChange={(e) => setHoursSpent(Number(e.target.value) || 0)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg border border-stone-300 px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-amber-700 focus:outline-none"
+                  onChange={setHoursSpent}
+                  className="field mt-1 font-mono tabular-nums"
                 />
-                <span className="mt-1 block text-[11px] text-stone-500">
+                <span className="field-hint">
                   Labor = {formatCurrency(calc.laborCost)}
                 </span>
               </label>
 
               <label className="block">
-                <span className="text-xs font-semibold text-stone-700">Hourly Rate ($/hr)</span>
-                <input
-                  type="number"
+                <span className="field-label">Hourly Rate ($/hr)</span>
+                <DecimalInput
                   min={0}
                   max={500}
-                  step="1"
                   value={hourlyRate}
-                  onChange={(e) => setHourlyRate(Number(e.target.value) || 0)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg border border-stone-300 px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-amber-700 focus:outline-none"
+                  onChange={setHourlyRate}
+                  className="field mt-1 font-mono tabular-nums"
                 />
-                <span className="mt-1 block text-[11px] text-stone-500">Your shop wage</span>
+                <span className="field-hint">Your shop wage</span>
               </label>
 
               <label className="block">
-                <span className="text-xs font-semibold text-stone-700">
+                <span className="field-label">
                   {profitMode === 'percent' ? 'Desired Profit (%)' : 'Desired Profit ($)'}
                 </span>
-                <input
-                  type="number"
+                <DecimalInput
                   min={0}
                   max={profitMode === 'percent' ? 500 : 100000}
-                  step="1"
                   value={profitTarget}
-                  onChange={(e) => setProfitTarget(Number(e.target.value) || 0)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg border border-stone-300 px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-amber-700 focus:outline-none"
+                  onChange={setProfitTarget}
+                  className="field mt-1 font-mono tabular-nums"
                 />
-                <span className="mt-1 block text-[11px] text-stone-500">
+                <span className="field-hint">
                   Profit = {formatCurrency(calc.desiredProfit)}
                 </span>
               </label>
             </div>
 
             {/* Base Cost Summary Bar */}
-            <div className="grid grid-cols-3 gap-4 border-t border-stone-200 pt-4 font-mono tabular-nums">
+            <div className="grid grid-cols-3 gap-4 border-t border-line pt-4">
               <div>
-                <p className="font-sans text-xs text-stone-500">Base Build Cost</p>
-                <p className="mt-0.5 text-lg font-semibold text-stone-900">
+                <p className="text-xs text-ink-soft">Base Build Cost</p>
+                <p className="money mt-0.5 text-lg text-ink">
                   {formatCurrency(calc.baseCost)}
                 </p>
               </div>
               <div>
-                <p className="font-sans text-xs text-stone-500">Net Profit / Piece</p>
+                <p className="text-xs text-ink-soft">Net Profit / Piece</p>
                 <p
-                  className={`mt-0.5 text-lg font-semibold ${
+                  className={`money mt-0.5 text-lg ${
                     calc.healthStatus === 'Below Cost'
-                      ? 'text-red-700'
+                      ? 'text-red-800'
                       : calc.healthStatus === 'Tight'
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
+                        ? 'text-amber-800'
+                        : 'text-emerald-800'
                   }`}
                 >
                   {formatCurrency(calc.desiredProfit)}
                 </p>
               </div>
               <div>
-                <p className="font-sans text-xs text-stone-500">Margin Health</p>
+                <p className="text-xs text-ink-soft">Margin Health</p>
                 <p
-                  className={`mt-0.5 text-lg font-semibold ${
+                  className={`money mt-0.5 text-lg ${
                     calc.healthStatus === 'Below Cost'
-                      ? 'text-red-700'
+                      ? 'text-red-800'
                       : calc.healthStatus === 'Tight'
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
+                        ? 'text-amber-800'
+                        : 'text-emerald-800'
                   }`}
                 >
                   {calc.profitMarginPct}% · {calc.healthStatus}
@@ -1053,11 +1245,11 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
           </section>
 
           {/* 3. Copy-Ready Listing & Market Tag Draft */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-4">
+          <section className="card space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-stone-900">03. Listing & Market Tag Draft</h2>
-                <p className="text-xs text-stone-500">
+                <h2 className="text-lg font-bold text-ink">03. Listing & Market Tag Draft</h2>
+                <p className="text-xs text-ink-soft">
                   Ready to paste into Facebook Marketplace, Nextdoor, or print on a booth table card.
                 </p>
               </div>
@@ -1066,27 +1258,34 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   type="button"
                   disabled={refreshingCopy}
                   onClick={() => void handleRefreshListingCopy()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-60"
+                  className="btn-outline px-3 text-xs"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingCopy ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${refreshingCopy ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    aria-hidden="true"
+                  />
                   {listingDraft ? 'Update with My Prices' : 'Generate Listing'}
                 </button>
                 <button
                   type="button"
                   disabled={!listingDraft}
                   onClick={() => void handleCopyListing()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-stone-900 px-3 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+                  className="btn-dark px-3 text-xs"
                 >
-                  {copiedListing ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedListing ? (
+                    <Check className="h-3.5 w-3.5 text-glow" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
                   {copiedListing ? 'Copied' : 'Copy Text'}
                 </button>
               </div>
             </div>
 
             {craftFairTagLine && (
-              <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
-                <p className="text-[11px] font-semibold text-stone-500">Craft Fair Table Card Blurb</p>
-                <p className="mt-0.5 text-sm font-medium text-stone-900">{craftFairTagLine}</p>
+              <div className="rounded-xl border border-line bg-paper px-4 py-3">
+                <p className="text-xs font-semibold text-ink-soft">Craft Fair Table Card Blurb</p>
+                <p className="mt-0.5 text-sm font-medium text-ink">{craftFairTagLine}</p>
               </div>
             )}
 
@@ -1096,30 +1295,38 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
               value={listingDraft}
               onChange={(e) => setListingDraft(e.target.value)}
               placeholder="Run the AI Photo Estimator above or click Generate Listing to create a copy-ready Facebook Marketplace description with your exact dimensions, wood species, and price."
-              className="w-full rounded-xl border border-stone-300 p-3.5 text-sm leading-relaxed text-stone-900 focus:border-amber-700 focus:outline-none"
+              className="field p-3.5 leading-relaxed"
             />
           </section>
         </div>
 
         {/* RIGHT COLUMN (5 cols): 4-Channel Live Price Breakdown */}
-        <div className="space-y-5 lg:col-span-5">
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-5 lg:sticky lg:top-20">
+        <div className="lg:col-span-5">
+          <div className="space-y-5 lg:sticky lg:top-20">
+            <div className="hidden lg:block">
+              <PriceSummary
+                pinnedChannelKeys={readyChannels}
+                calc={calc}
+                isEdit={Boolean(editingItem)}
+              />
+            </div>
+            <section className="card space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-stone-900">Channel Price Breakdown</h2>
-              <p className="text-xs text-stone-500">
+              <h2 className="text-lg font-bold text-ink">Channel Price Breakdown</h2>
+              <p className="text-xs text-ink-soft">
                 Plain-English prices tailored to how buyers shop on each channel.
               </p>
             </div>
 
             {/* Ready Channels Filter & Selector */}
-            <div className="border-t border-stone-200 pt-4">
+            <div className="border-t border-line pt-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-stone-700">Channels Ready to Sell</p>
+                <p className="field-label">Channels Ready to Sell</p>
                 {readyChannels.length < 4 && (
                   <button
                     type="button"
                     onClick={() => setShowAllChannels((prev) => !prev)}
-                    className="text-xs font-semibold text-amber-800 hover:underline"
+                    className="btn-outline px-3 text-xs"
                   >
                     {showAllChannels
                       ? readyChannels.length > 0
@@ -1129,7 +1336,7 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   </button>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-stone-500">
+              <p className="mt-0.5 text-xs text-ink-soft">
                 Checked channels stay pinned at the top and save with this piece.
               </p>
               <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -1141,21 +1348,21 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleReadyChannel(ch.key)}
-                      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                         active
-                          ? 'border-stone-900 bg-stone-900 text-white'
-                          : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300 hover:bg-stone-100'
+                          ? 'border-walnut bg-walnut text-paper'
+                          : 'border-line bg-paper text-ink-soft hover:border-accent/50 hover:text-ink'
                       }`}
                     >
                       <span
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                           active
-                            ? 'border-amber-400 bg-amber-500 text-stone-950'
-                            : 'border-stone-300 bg-white text-transparent'
+                            ? 'border-glow bg-glow text-walnut'
+                            : 'border-line bg-paper-raised text-transparent'
                         }`}
                         aria-hidden="true"
                       >
-                        <Check className="h-3 w-3 stroke-[3]" />
+                        <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
                       </span>
                       <span>{ch.label}</span>
                     </button>
@@ -1173,15 +1380,15 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
 
               if (visibleChannels.length === 0) {
                 return (
-                  <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-5 text-center">
-                    <p className="text-sm font-semibold text-stone-800">No selling channels pinned</p>
-                    <p className="mt-1 text-xs text-stone-500">
+                  <div className="rounded-card border border-dashed border-line bg-paper p-5 text-center">
+                    <p className="text-sm font-semibold text-ink">No selling channels pinned</p>
+                    <p className="mt-1 text-xs text-ink-soft">
                       Check any channels above to pin your favorites, or expand all four to compare prices.
                     </p>
                     <button
                       type="button"
                       onClick={() => setShowAllChannels(true)}
-                      className="mt-3 inline-flex min-h-[38px] items-center rounded-lg bg-stone-900 px-3.5 text-xs font-semibold text-white hover:bg-stone-800"
+                      className="btn-outline mt-3 text-xs"
                     >
                       Show All Channels
                     </button>
@@ -1189,14 +1396,19 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                 );
               }
 
-              const renderChannelBlock = (channelKey: ChannelKey, isPinned: boolean) => {
+              const renderChannelBlock = (
+                channelKey: ChannelKey,
+                isPinned: boolean,
+                isFirstPinned: boolean
+              ) => {
+                const priceSizeClass = isFirstPinned ? 'text-4xl' : 'text-2xl';
                 const pinBadge = showAllChannels && readyChannels.length > 0 && readyChannels.length < 4 && (
                   <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                      isPinned ? 'text-amber-800' : 'text-stone-400'
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                      isPinned ? 'text-accent-ink' : 'text-ink-soft'
                     }`}
                   >
-                    {isPinned && <Pin className="h-3 w-3" />}
+                    {isPinned && <Pin className="h-3 w-3" aria-hidden="true" />}
                     {isPinned ? 'Pinned' : 'Unpinned'}
                   </span>
                 );
@@ -1205,35 +1417,34 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   return (
                     <div
                       key="marketplace"
-                      className={`space-y-2.5 border-t border-stone-200 pt-4 ${
+                      className={`space-y-2.5 border-t border-line pt-4 ${
                         !isPinned ? 'opacity-85' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-stone-900">Facebook Marketplace / Local</h3>
+                            <h3 className="text-sm font-bold text-ink">Facebook Marketplace / Local</h3>
                             {pinBadge}
                           </div>
-                          <p className="text-xs text-stone-500">Includes negotiation cushion for local pickup offers</p>
+                          <p className="text-xs text-ink-soft">Includes negotiation cushion for local pickup offers</p>
                         </div>
-                        <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                        <p className={`money ${priceSizeClass} text-ink`}>
                           {formatCurrency(calc.marketplacePrice)}
                         </p>
                       </div>
                       <div className="flex items-center justify-between gap-3 text-xs">
-                        <label className="flex items-center gap-2 text-stone-600">
+                        <label className="flex items-center gap-2 text-ink-soft">
                           <span>Haggle buffer ($)</span>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={500}
                             value={marketplaceBuffer}
-                            onChange={(e) => setMarketplaceBuffer(Number(e.target.value) || 0)}
-                            className="w-20 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                            onChange={setMarketplaceBuffer}
+                            className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                           />
                         </label>
-                        <span className="font-mono text-stone-600 tabular-nums">
+                        <span className="font-mono text-ink-soft tabular-nums">
                           Accept down to {formatCurrency(calc.marketplaceFloor)}
                         </span>
                       </div>
@@ -1245,35 +1456,34 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   return (
                     <div
                       key="craft_fair"
-                      className={`space-y-2.5 border-t border-stone-200 pt-4 ${
+                      className={`space-y-2.5 border-t border-line pt-4 ${
                         !isPinned ? 'opacity-85' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-stone-900">Craft Fair / Craft Show</h3>
+                            <h3 className="text-sm font-bold text-ink">Craft Fair / Craft Show</h3>
                             {pinBadge}
                           </div>
-                          <p className="text-xs text-stone-500">Includes booth share, rounded to the nearest $5</p>
+                          <p className="text-xs text-ink-soft">Includes booth share, rounded to the nearest $5</p>
                         </div>
-                        <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                        <p className={`money ${priceSizeClass} text-ink`}>
                           {formatCurrency(calc.craftFairPrice)}
                         </p>
                       </div>
                       <div className="flex items-center justify-between gap-3 text-xs">
-                        <label className="flex items-center gap-2 text-stone-600">
+                        <label className="flex items-center gap-2 text-ink-soft">
                           <span>Booth share ($)</span>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={500}
                             value={boothOverhead}
-                            onChange={(e) => setBoothOverhead(Number(e.target.value) || 0)}
-                            className="w-20 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                            onChange={setBoothOverhead}
+                            className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                           />
                         </label>
-                        <span className="font-mono text-stone-600 tabular-nums">
+                        <span className="font-mono text-ink-soft tabular-nums">
                           Pair deal: 2 for {formatCurrency(calc.craftFairPairSuggestion)}
                         </span>
                       </div>
@@ -1285,48 +1495,45 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                   return (
                     <div
                       key="shipped"
-                      className={`space-y-2.5 border-t border-stone-200 pt-4 ${
+                      className={`space-y-2.5 border-t border-line pt-4 ${
                         !isPinned ? 'opacity-85' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-stone-900">Shipped Small Item</h3>
+                            <h3 className="text-sm font-bold text-ink">Shipped Small Item</h3>
                             {pinBadge}
                           </div>
-                          <p className="text-xs text-stone-500">Protects your profit after packing & platform fees</p>
+                          <p className="text-xs text-ink-soft">Protects your profit after packing & platform fees</p>
                         </div>
-                        <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                        <p className={`money ${priceSizeClass} text-ink`}>
                           {formatCurrency(calc.shippedPrice)}
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-xs">
-                        <label className="flex items-center justify-between gap-2 text-stone-600">
+                        <label className="flex items-center justify-between gap-2 text-ink-soft">
                           <span>Box/wrap ($)</span>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={500}
-                            step="0.5"
                             value={shippingSuppliesCost}
-                            onChange={(e) => setShippingSuppliesCost(Number(e.target.value) || 0)}
-                            className="w-18 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                            onChange={setShippingSuppliesCost}
+                            className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                           />
                         </label>
-                        <label className="flex items-center justify-between gap-2 text-stone-600">
+                        <label className="flex items-center justify-between gap-2 text-ink-soft">
                           <span>Fee (%)</span>
-                          <input
-                            type="number"
+                          <DecimalInput
                             min={0}
                             max={45}
                             value={shippingFeePct}
-                            onChange={(e) => setShippingFeePct(Number(e.target.value) || 0)}
-                            className="w-18 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                            onChange={setShippingFeePct}
+                            className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                           />
                         </label>
                       </div>
-                      <p className="text-[11px] text-stone-500 font-mono tabular-nums">
+                      <p className="text-xs text-ink-soft font-mono tabular-nums">
                         Reserves {formatCurrency(calc.shippedFeeReserve)} for fees + {formatCurrency(shippingSuppliesCost)} packing (plus buyer-paid postage).
                       </p>
                     </div>
@@ -1336,55 +1543,54 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
                 return (
                   <div
                     key="bundle"
-                    className={`space-y-2.5 border-t border-stone-200 pt-4 ${
+                    className={`space-y-2.5 border-t border-line pt-4 ${
                       !isPinned ? 'opacity-85' : ''
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-bold text-stone-900">Multi-Piece Bundle Helper</h3>
+                          <h3 className="text-sm font-bold text-ink">Multi-Piece Bundle Helper</h3>
                           {pinBadge}
                         </div>
-                        <p className="text-xs text-stone-500">
+                        <p className="text-xs text-ink-soft">
                           {calc.bundleQuantity} pieces @ {formatCurrency(calc.bundleUnitPrice)} each
                         </p>
                       </div>
-                      <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900">
+                      <p className={`money ${priceSizeClass} text-ink`}>
                         {formatCurrency(calc.bundlePrice)}
                       </p>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <label className="flex items-center justify-between gap-2 text-stone-600">
+                      <label className="flex items-center justify-between gap-2 text-ink-soft">
                         <span>Qty in set</span>
-                        <input
-                          type="number"
+                        <DecimalInput
                           min={1}
                           max={100}
+                          integer
                           value={bundleQuantity}
-                          onChange={(e) => setBundleQuantity(Math.max(1, Number(e.target.value) || 1))}
-                          className="w-18 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                          onChange={setBundleQuantity}
+                          className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                         />
                       </label>
-                      <label className="flex items-center justify-between gap-2 text-stone-600">
+                      <label className="flex items-center justify-between gap-2 text-ink-soft">
                         <span>Discount (%)</span>
-                        <input
-                          type="number"
+                        <DecimalInput
                           min={0}
                           max={60}
                           value={bundleDiscountPct}
-                          onChange={(e) => setBundleDiscountPct(Number(e.target.value) || 0)}
-                          className="w-18 min-h-[34px] rounded-md border border-stone-300 px-2 font-mono tabular-nums text-stone-900"
+                          onChange={setBundleDiscountPct}
+                          className="field w-20 min-h-11 px-2 font-mono tabular-nums"
                         />
                       </label>
                     </div>
                     <p
                       className={`text-xs font-medium font-mono tabular-nums ${
                         calc.bundleTotalProfit <= 0
-                          ? 'text-red-700'
+                          ? 'text-red-800'
                           : calc.bundleMarginPct < 15
-                            ? 'text-amber-700'
-                            : 'text-emerald-700'
+                            ? 'text-amber-800'
+                            : 'text-emerald-800'
                       }`}
                     >
                       Bundle profit: {formatCurrency(calc.bundleTotalProfit)} ({calc.bundleMarginPct}% margin vs {formatCurrency(calc.bundleTotalCost)} cost)
@@ -1395,23 +1601,51 @@ export const EstimatorView: React.FC<EstimatorViewProps> = ({
 
               return (
                 <>
-                  {pinnedChannels.map((ch) => renderChannelBlock(ch.key, true))}
+                  {pinnedChannels.map((ch, idx) => renderChannelBlock(ch.key, true, idx === 0))}
                   {unpinnedChannels.length > 0 && (
                     <div className="space-y-5 pt-1">
                       {pinnedChannels.length > 0 && (
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                           Other Channels (Unpinned)
                         </p>
                       )}
-                      {unpinnedChannels.map((ch) => renderChannelBlock(ch.key, false))}
+                      {unpinnedChannels.map((ch) => renderChannelBlock(ch.key, false, false))}
                     </div>
                   )}
                 </>
               );
             })()}
-          </section>
+            </section>
+          </div>
         </div>
       </div>
     </form>
+
+      {!isLockedSold && (
+        <div className="no-print fixed inset-x-0 z-20 lg:hidden bg-walnut px-4 py-3 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] border-t border-walnut-soft text-paper">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="truncate text-xs text-stone-300">{primaryMobileChannel.name}</p>
+              <p className="money text-2xl text-glow">
+                {formatCurrency(primaryMobileChannel.price)}
+              </p>
+            </div>
+            <button
+              type="submit"
+              form="estimator-form"
+              disabled={saving || isLockedSold}
+              className="btn-primary shrink-0 whitespace-nowrap"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <Save className="h-4 w-4" aria-hidden="true" />
+              )}
+              {editingItem ? 'Update Piece' : 'Save Piece'}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

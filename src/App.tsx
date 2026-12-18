@@ -67,6 +67,7 @@ const AppRouter: React.FC = () => {
   const [editingItem, setEditingItem] = useState<WoodItem | null>(null);
   const [seedExample, setSeedExample] = useState<ProjectExample | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [savedItemsToast, setSavedItemsToast] = useState<string | null>(null);
 
   const navigate = useCallback((next: AppRoute) => {
     if (next !== '/estimator') {
@@ -178,19 +179,28 @@ const AppRouter: React.FC = () => {
             editingItem={editingItem}
             seedExample={seedExample}
             onClearSeed={() => setSeedExample(null)}
-            onSaved={() => {
+            onSaved={(_itemId, message) => {
               setEditingItem(null);
+              if (message) setSavedItemsToast(message);
               navigate('/items');
             }}
             onNavigate={navigate}
           />
         )}
         {activeWorkspaceRoute === '/items' && (
-          <SavedItemsView onEditItem={handleEditItem} onNavigate={navigate} />
+          <SavedItemsView
+            onEditItem={handleEditItem}
+            onNavigate={navigate}
+            initialToast={savedItemsToast}
+            onClearInitialToast={() => setSavedItemsToast(null)}
+          />
         )}
         {activeWorkspaceRoute === '/comps' && <CompsAndShowsView />}
         {activeWorkspaceRoute === '/settings' && (
-          <SettingsView onReplayOnboarding={() => setOnboardingOpen(true)} />
+          <SettingsView
+            onNavigate={navigate}
+            onReplayOnboarding={() => setOnboardingOpen(true)}
+          />
         )}
         {activeWorkspaceRoute === '/admin' && (
           <AdminPortalView

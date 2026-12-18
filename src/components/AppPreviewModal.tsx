@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
   Layers,
+  LayoutDashboard,
+  Printer,
+  Scale,
+  Settings,
   Sparkles,
   Tag,
   X,
@@ -15,84 +21,235 @@ import { ImageWithFallback } from './ImageWithFallback';
 
 export interface PreviewScreenSpec {
   id: 'estimator' | 'channels' | 'catalog' | 'show_rollup';
+  stepNumber: string;
   tabLabel: string;
+  kicker: string;
   title: string;
+  headline: string;
   caption: string;
+  highlights: string[];
   icon: React.ComponentType<{ className?: string }>;
 }
 
 export const PREVIEW_SCREENS: PreviewScreenSpec[] = [
   {
     id: 'estimator',
-    tabLabel: 'Photo Estimator',
+    stepNumber: '01',
+    tabLabel: 'AI Photo Estimator',
+    kicker: 'Screen 01 · AI Photo Estimator',
     title: 'AI Photo Comp & Spec Sheet',
+    headline: 'Snap a build and price every channel in seconds.',
     caption:
-      'Snap a finished board, planter, or bench from your phone to get realistic US comp ranges and a copy-ready listing.',
+      'Snap a finished board, planter, or bench from your phone to get realistic US comp ranges, margin health, and a copy-ready listing.',
+    highlights: [
+      'Instant Low, Typical, and Boutique US comp range from one shop photo',
+      'Built-in materials, shop hours, and margin protection before you list',
+      'Copy-ready title and buyer description for Marketplace and Etsy',
+    ],
     icon: Camera,
   },
   {
     id: 'channels',
-    tabLabel: '4 Channels',
+    stepNumber: '02',
+    tabLabel: '4-Channel Tags',
+    kicker: 'Screen 02 · 4-Channel Pricing',
     title: '4-Channel Pricing Breakdown',
+    headline: 'Every selling channel priced with zero guesswork.',
     caption:
-      'Automatic pricing for Facebook Marketplace, Craft Fairs, Shipped (Etsy / Amazon Handmade / your site), and Bundles.',
+      'Automatic pricing for Facebook Marketplace, Craft Fairs, Shipped (Etsy / Amazon Handmade / your site), and 2-piece Bundles.',
+    highlights: [
+      'Marketplace price includes a built-in haggle cushion above your floor',
+      'Craft-fair tags cover your booth share and round cleanly to $5',
+      'Shipped pricing grosses up platform fees and packing supplies automatically',
+    ],
     icon: Tag,
   },
   {
     id: 'catalog',
+    stepNumber: '03',
     tabLabel: 'Saved Pieces',
+    kicker: 'Screen 03 · Workshop Catalog',
     title: 'Saved Pieces & Seasonal Folders',
+    headline: 'Your workshop catalog ready for booth day.',
     caption:
-      'Keep thumbnails, margins, and sold-item locks organized by show season—ready to print for booth day.',
+      'Keep thumbnails, margins, and sold-item locks organized by show season—ready to print for booth day or quick restocks.',
+    highlights: [
+      'Group pieces by seasonal show folders like Holiday Gifts and Spring Markets',
+      'Compare Craft Fair and Marketplace tags side by side at a glance',
+      'One-tap printable booth price sheet that works offline at shows',
+    ],
     icon: FolderKanban,
   },
   {
     id: 'show_rollup',
+    stepNumber: '04',
     tabLabel: 'Show Roll-Up',
+    kicker: 'Screen 04 · Craft-Show Roll-Up',
     title: 'Craft-Show & Batch Profit Roll-Up',
+    headline: 'Every active build and show margin in one calm view.',
     caption:
-      'Know your gross revenue, booth fee coverage, and effective hourly take-home before you load the truck.',
+      'Know your gross table revenue, booth fee coverage, and effective hourly take-home before you load the truck.',
+    highlights: [
+      'At-a-glance Gross Table revenue and effective $/hr take-home metrics',
+      'Tracks lumber, finish, and booth fee coverage across your full batch',
+      'Private cloud sync across your phone in the shop and desktop at home',
+    ],
     icon: Layers,
   },
 ];
 
-const ScreenMockupBody: React.FC<{ screenId: PreviewScreenSpec['id']; compact?: boolean }> = ({
-  screenId,
-  compact = false,
-}) => {
+type PhoneNavKey = 'home' | 'price' | 'saved' | 'shows' | 'more';
+
+const PHONE_NAV_TABS: Array<{
+  key: PhoneNavKey;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: 'home', label: 'Home', icon: LayoutDashboard },
+  { key: 'price', label: 'Price', icon: Camera },
+  { key: 'saved', label: 'Saved', icon: FolderKanban },
+  { key: 'shows', label: 'Shows', icon: Scale },
+  { key: 'more', label: 'More', icon: Settings },
+];
+
+const ACTIVE_TAB_BY_SCREEN: Record<PreviewScreenSpec['id'], PhoneNavKey> = {
+  estimator: 'price',
+  channels: 'price',
+  catalog: 'saved',
+  show_rollup: 'home',
+};
+
+const PhoneFrame: React.FC<{
+  activeTab: PhoneNavKey;
+  time?: string;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ activeTab, time = '9:41', children, className = '' }) => {
+  return (
+    <div
+      className={`rounded-[2.6rem] bg-walnut p-[9px] shadow-[0_24px_56px_-18px_rgba(35,28,22,0.42)] ring-1 ring-walnut-soft/75 ${className}`}
+    >
+      <div className="flex h-full flex-col overflow-hidden rounded-[2.05rem] bg-paper text-ink">
+        {/* Clean status bar with Dynamic Island pill */}
+        <div
+          aria-hidden="true"
+          className="flex items-center justify-between bg-paper px-5 pt-3 pb-2"
+        >
+          <span className="font-sans text-[11px] font-semibold tracking-tight text-ink tabular-nums">
+            {time}
+          </span>
+          <span className="h-[15px] w-[62px] rounded-full bg-walnut" />
+          <span className="font-sans text-[11px] font-semibold tracking-tight text-ink">5G</span>
+        </div>
+
+        {/* Screen content */}
+        <div className="flex flex-1 flex-col">{children}</div>
+
+        {/* Bottom 5-tab mobile nav bar matching WorkspaceShell */}
+        <div
+          aria-hidden="true"
+          className="border-t border-line bg-paper-raised px-2 pt-2 pb-2.5"
+        >
+          <div className="grid grid-cols-5">
+            {PHONE_NAV_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = tab.key === activeTab;
+              return (
+                <div
+                  key={tab.key}
+                  className={`flex flex-col items-center justify-center gap-0.5 ${
+                    isActive ? 'text-ink' : 'text-ink-soft'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-9 items-center justify-center rounded-full ${
+                      isActive ? 'bg-glow/40 text-accent-ink' : ''
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span
+                    className={`text-[10px] leading-none ${
+                      isActive ? 'font-bold text-ink' : 'font-medium text-ink-soft'
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const PhoneScreenContent: React.FC<{ screenId: PreviewScreenSpec['id'] }> = ({ screenId }) => {
   if (screenId === 'estimator') {
     return (
-      <div className="space-y-3">
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
-          <ImageWithFallback
-            src={SITE_CONFIG.assets.sampleWalnutBoard}
-            alt="Walnut and maple end-grain cutting board"
-            fallbackTitle="Walnut Board"
-            className={compact ? 'aspect-16/10 w-full object-cover' : 'aspect-16/9 w-full object-cover'}
-          />
+      <div className="flex flex-1 flex-col">
+        {/* Screen header */}
+        <div className="flex items-center justify-between border-b border-line px-4 pb-2.5 pt-1">
+          <div>
+            <p className="text-[10px] font-medium text-ink-soft">AI Photo Estimator</p>
+            <p className="font-display text-[15px] font-bold leading-tight text-ink">
+              4-Channel Pricing Studio
+            </p>
+          </div>
+          <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
         </div>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold text-amber-800">AI Comp Estimate Ready</p>
-            <p className="text-sm font-bold text-stone-900">Walnut & Maple End-Grain Board</p>
-            <p className="text-xs text-stone-600">16&quot; × 12&quot; × 1.75&quot; · Beeswax finish</p>
+
+        <div className="flex flex-1 flex-col justify-between space-y-2.5 px-3.5 py-3">
+          {/* Hero photo with clean top-left dark walnut badge */}
+          <div className="relative overflow-hidden rounded-2xl border border-line bg-paper-raised">
+            <ImageWithFallback
+              src={SITE_CONFIG.assets.sampleWalnutBoard}
+              alt="Walnut and maple end-grain cutting board"
+              fallbackTitle="Walnut Board"
+              className="aspect-16/11 w-full object-cover"
+            />
+            <span className="absolute left-2.5 top-2.5 rounded-full bg-walnut/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-paper backdrop-blur-xs">
+              35% Margin
+            </span>
           </div>
-          <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 font-mono text-xs font-semibold text-emerald-800">
-            35% Margin
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-center font-mono tabular-nums">
-          <div>
-            <span className="block font-sans text-xs text-stone-600">Low</span>
-            <span className="text-sm font-semibold text-stone-900">$135</span>
+
+          {/* 3-card US Comp Range row */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <div className="rounded-xl bg-walnut px-2 py-2 text-paper">
+              <span className="block text-[10px] font-medium text-stone-300">Typical</span>
+              <span className="money mt-0.5 block text-sm text-glow">$175</span>
+            </div>
+            <div className="rounded-xl border border-line bg-paper-raised px-2 py-2">
+              <span className="block text-[10px] font-medium text-ink-soft">Low</span>
+              <span className="money mt-0.5 block text-sm text-ink">$135</span>
+            </div>
+            <div className="rounded-xl border border-line bg-paper-raised px-2 py-2">
+              <span className="block text-[10px] font-medium text-ink-soft">Boutique</span>
+              <span className="money mt-0.5 block text-sm text-ink">$230</span>
+            </div>
           </div>
-          <div className="border-x border-stone-200">
-            <span className="block font-sans text-xs font-semibold text-amber-800">Typical</span>
-            <span className="text-sm font-bold text-stone-900">$175</span>
+
+          {/* Piece & channel summary row */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper-raised px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-xs font-bold leading-snug text-ink">
+                Walnut &amp; Maple End-Grain
+              </p>
+              <p className="text-[10px] text-ink-soft">Fair $165 · Mkt $173 · Etsy $182</p>
+            </div>
+            <Check className="h-4 w-4 shrink-0 text-accent-ink" aria-hidden="true" />
           </div>
-          <div>
-            <span className="block font-sans text-xs text-stone-600">Boutique</span>
-            <span className="text-sm font-semibold text-stone-900">$230</span>
+
+          {/* Dark walnut profit + action bar */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-walnut px-3 py-2.5 text-paper">
+            <div>
+              <span className="block text-[10px] text-stone-300">Est. Net Profit</span>
+              <span className="money text-sm text-glow">+$41 · $58/hr</span>
+            </div>
+            <span className="rounded-lg bg-paper-raised px-2.5 py-1.5 text-[11px] font-bold text-walnut whitespace-nowrap">
+              Save Piece
+            </span>
           </div>
         </div>
       </div>
@@ -101,31 +258,77 @@ const ScreenMockupBody: React.FC<{ screenId: PreviewScreenSpec['id']; compact?: 
 
   if (screenId === 'channels') {
     const rows = [
-      { name: 'Facebook Marketplace', detail: 'Includes $15 haggle cushion', price: 173 },
-      { name: 'Craft Fair / Show Tag', detail: 'Includes $8 booth share, nearest $5', price: 165 },
-      { name: 'Etsy / Amazon / Shipped', detail: '$6 packing + 10% fee gross-up', price: 182 },
-      { name: '2-Piece Gift Bundle', detail: '8% bundle savings · +$92 profit', price: 292 },
+      {
+        name: 'Facebook Marketplace',
+        detail: '+$15 haggle cushion',
+        price: 173,
+        accent: false,
+      },
+      {
+        name: 'Craft Fair / Show',
+        detail: '+$8 booth · nearest $5',
+        price: 165,
+        accent: false,
+      },
+      {
+        name: 'Etsy / Shipped',
+        detail: '$6 packing + 10% fee',
+        price: 182,
+        accent: false,
+      },
+      {
+        name: '2-Pc Bundle',
+        detail: '8% savings · +$92 profit',
+        price: 292,
+        accent: true,
+      },
     ];
     return (
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between border-b border-stone-200 pb-2">
-          <span className="text-xs font-semibold text-stone-700">Pinned Selling Channels</span>
-          <span className="font-mono text-xs text-stone-600">Base Cost {formatCurrency(117)}</span>
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center justify-between border-b border-line px-4 pb-2.5 pt-1">
+          <div>
+            <p className="text-[10px] font-medium text-ink-soft">4-Channel Pricing</p>
+            <p className="font-display text-[15px] font-bold leading-tight text-ink">
+              Pinned Selling Tags
+            </p>
+          </div>
+          <span className="money text-[11px] text-accent-ink">Cost {formatCurrency(117)}</span>
         </div>
-        {rows.map((r) => (
-          <div
-            key={r.name}
-            className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2.5"
-          >
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-stone-900">{r.name}</p>
-              <p className="truncate text-xs text-stone-600">{r.detail}</p>
+
+        <div className="flex flex-1 flex-col justify-between space-y-2 px-3.5 py-3">
+          <div className="space-y-2">
+            {rows.map((r) => (
+              <div
+                key={r.name}
+                className="rounded-xl border border-line bg-paper-raised px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-ink whitespace-nowrap">{r.name}</span>
+                  <span className="money text-sm text-ink shrink-0">
+                    {formatCurrency(r.price)}
+                  </span>
+                </div>
+                <p
+                  className={`mt-0.5 text-[10px] leading-snug ${
+                    r.accent ? 'font-semibold text-emerald-800' : 'text-ink-soft'
+                  }`}
+                >
+                  {r.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl bg-walnut px-3 py-2.5 text-paper">
+            <div>
+              <span className="block text-[10px] text-stone-300">Net Profit / Piece</span>
+              <span className="money text-sm text-glow">+$41 · 35% Margin</span>
             </div>
-            <span className="font-mono text-base font-bold tabular-nums text-stone-900 shrink-0">
-              {formatCurrency(r.price)}
+            <span className="rounded-lg bg-paper-raised px-2.5 py-1 text-[10px] font-bold text-walnut whitespace-nowrap">
+              Healthy
             </span>
           </div>
-        ))}
+        </div>
       </div>
     );
   }
@@ -155,63 +358,141 @@ const ScreenMockupBody: React.FC<{ screenId: PreviewScreenSpec['id']; compact?: 
       },
     ];
     return (
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between border-b border-stone-200 pb-2">
-          <span className="text-xs font-semibold text-stone-700">Workshop Catalog</span>
-          <span className="text-xs text-amber-800 font-semibold">Print Booth Sheet Ready</span>
-        </div>
-        {pieces.map((p) => (
-          <div
-            key={p.title}
-            className="flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 p-2.5"
-          >
-            <ImageWithFallback
-              src={p.img}
-              alt={p.title}
-              fallbackTitle={p.title}
-              className="h-11 w-11 shrink-0 rounded-lg border border-stone-200 object-cover"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-stone-900">{p.title}</p>
-              <p className="text-xs text-stone-600">{p.folder}</p>
-            </div>
-            <div className="text-right font-mono text-xs tabular-nums shrink-0">
-              <p className="font-bold text-stone-900">{p.fair} Fair</p>
-              <p className="text-stone-600">{p.market} Mkt</p>
-            </div>
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center justify-between border-b border-line px-4 pb-2.5 pt-1">
+          <div>
+            <p className="text-[10px] font-medium text-ink-soft">Workshop Catalog</p>
+            <p className="font-display text-[15px] font-bold leading-tight text-ink">
+              Saved Pieces
+            </p>
           </div>
-        ))}
+          <span className="text-[11px] font-semibold text-accent-ink">3 Active</span>
+        </div>
+
+        <div className="flex flex-1 flex-col justify-between space-y-2.5 px-3.5 py-3">
+          <div className="space-y-2">
+            {pieces.map((p) => (
+              <div
+                key={p.title}
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-paper-raised p-2.5"
+              >
+                <ImageWithFallback
+                  src={p.img}
+                  alt={p.title}
+                  fallbackTitle={p.title}
+                  className="h-11 w-11 shrink-0 rounded-lg border border-line object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold leading-snug text-ink">{p.title}</p>
+                  <p className="text-[10px] text-ink-soft">{p.folder}</p>
+                </div>
+                <div className="shrink-0 text-right money text-xs">
+                  <p className="text-ink">{p.fair} Fair</p>
+                  <p className="font-normal text-ink-soft">{p.market} Mkt</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-glow/75 bg-glow/15 px-3 py-2.5">
+            <span className="text-[11px] font-semibold text-ink">
+              Booth Sheet · Ready to Print
+            </span>
+            <Printer className="h-3.5 w-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+          </div>
+        </div>
       </div>
     );
   }
 
+  // Screen 04: Show Roll-Up / Workshop Pulse (also used as left phone in Hero composition)
   return (
-    <div className="space-y-3">
-      <div className="rounded-xl bg-stone-900 p-4 text-white">
-        <p className="text-xs text-stone-300">Saturday Farmers Market · 18 Pieces</p>
-        <div className="mt-2 grid grid-cols-2 gap-3 font-mono tabular-nums">
-          <div>
-            <span className="block font-sans text-xs text-stone-400">Gross Table</span>
-            <span className="text-xl font-bold text-white">$1,960</span>
-          </div>
-          <div>
-            <span className="block font-sans text-xs text-stone-400">Take-Home / Hr</span>
-            <span className="text-xl font-bold text-amber-300">$58/hr</span>
-          </div>
+    <div className="flex flex-1 flex-col">
+      {/* App brand top bar */}
+      <div className="flex items-center justify-between border-b border-line px-4 pb-2.5 pt-1">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-walnut">
+            <Tag className="h-3.5 w-3.5 text-glow" aria-hidden="true" />
+          </span>
+          <span className="font-display text-xs font-bold tracking-tight text-ink">
+            {SITE_CONFIG.brand.name}
+          </span>
         </div>
+        <span className="text-[11px] font-semibold text-accent-ink">Studio</span>
       </div>
-      <div className="space-y-2 text-xs">
-        <div className="flex justify-between rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
-          <span className="text-stone-700">Lumber + Finish Materials</span>
-          <span className="font-mono font-semibold text-stone-900">$442</span>
+
+      <div className="flex flex-1 flex-col justify-between space-y-2.5 px-3.5 py-3">
+        <div>
+          <p className="text-[10px] font-medium text-ink-soft">Saturday Farmers Market</p>
+          <p className="font-display text-[15px] font-bold leading-tight text-ink">
+            Show Profit Roll-Up
+          </p>
         </div>
-        <div className="flex justify-between rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
-          <span className="text-stone-700">Booth Fee Budgeted</span>
-          <span className="font-mono font-semibold text-stone-900">$120</span>
+
+        {/* Side-by-side KPI cards */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-glow/85 bg-paper-raised p-2.5">
+            <span className="block text-[10px] font-medium text-accent-ink">Gross Table</span>
+            <span className="money mt-0.5 block text-base text-ink">$1,960</span>
+          </div>
+          <div className="rounded-xl border border-line bg-paper-raised p-2.5">
+            <span className="block text-[10px] font-medium text-ink-soft">Take-Home / Hr</span>
+            <span className="money mt-0.5 block text-base text-ink">$58/hr</span>
+          </div>
         </div>
-        <div className="flex justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <span className="font-semibold text-emerald-900">Net Profit Above Shop Wage</span>
-          <span className="font-mono font-bold text-emerald-800">+$514</span>
+
+        {/* Featured batch card with dual thumbnails + booth fee progress */}
+        <div className="space-y-2 rounded-2xl border border-line bg-paper-raised p-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold leading-snug text-ink">Walnut End-Grain Batch</p>
+              <p className="text-[10px] text-ink-soft">18 pcs · Booth $120 covered</p>
+            </div>
+            <span className="money text-xs text-accent-ink shrink-0">+$514</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="relative overflow-hidden rounded-lg border border-line">
+              <ImageWithFallback
+                src={SITE_CONFIG.assets.sampleWalnutBoard}
+                alt="Walnut cutting board fair tag"
+                fallbackTitle="Board"
+                className="aspect-4/3 w-full object-cover"
+              />
+              <span className="absolute bottom-1 left-1 rounded bg-walnut/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-paper">
+                Fair $165
+              </span>
+            </div>
+            <div className="relative overflow-hidden rounded-lg border border-line">
+              <ImageWithFallback
+                src={SITE_CONFIG.assets.sampleCedarPlanter}
+                alt="Cedar patio planter fair tag"
+                fallbackTitle="Planter"
+                className="aspect-4/3 w-full object-cover"
+              />
+              <span className="absolute bottom-1 left-1 rounded bg-walnut/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-paper">
+                Fair $130
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="text-ink-soft">Booth fee coverage</span>
+              <span className="money text-ink">100%</span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-paper">
+              <div className="h-full w-4/5 rounded-full bg-walnut" />
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom show sheet strip */}
+        <div className="flex items-center justify-between rounded-xl border border-glow/75 bg-glow/15 px-3 py-2">
+          <span className="text-[11px] font-semibold text-ink">
+            Saturday Market · 18 Pieces
+          </span>
+          <Printer className="h-3.5 w-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
         </div>
       </div>
     </div>
@@ -219,21 +500,22 @@ const ScreenMockupBody: React.FC<{ screenId: PreviewScreenSpec['id']; compact?: 
 };
 
 /**
- * Staggered dual-device interactive mockup on desktop + crisp screen-switcher tab bar on mobile.
+ * Overlapping tilted dual-phone showcase on desktop + screen-switcher phone frame on mobile.
  */
 export const HeroDeviceMockups: React.FC<{ onOpenGallery: (screenId: PreviewScreenSpec['id']) => void }> = ({
   onOpenGallery,
 }) => {
   const [mobileScreen, setMobileScreen] = useState<PreviewScreenSpec['id']>('estimator');
+  const activeMobileMeta = PREVIEW_SCREENS.find((s) => s.id === mobileScreen) ?? PREVIEW_SCREENS[0];
 
   return (
     <div>
-      {/* Mobile / Narrow Viewport: Tab-Switched Single Device Card */}
-      <div className="lg:hidden space-y-3">
+      {/* Mobile / Tablet Viewport: Screen-Switcher Tab Bar + Single Centered Phone Frame */}
+      <div className="space-y-4 lg:hidden">
         <div
           role="tablist"
           aria-label="Preview BenchTag Studio screens"
-          className="grid grid-cols-2 gap-1.5 rounded-xl border border-stone-200 bg-white p-1.5 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-paper-raised p-1.5 sm:grid-cols-4"
         >
           {PREVIEW_SCREENS.map((s) => {
             const active = mobileScreen === s.id;
@@ -244,76 +526,83 @@ export const HeroDeviceMockups: React.FC<{ onOpenGallery: (screenId: PreviewScre
                 role="tab"
                 aria-selected={active}
                 onClick={() => setMobileScreen(s.id)}
-                className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                className={`min-h-11 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-stone-900 text-white'
-                    : 'text-stone-700 hover:bg-stone-100'
+                    ? 'bg-walnut text-paper'
+                    : 'text-ink-soft hover:bg-paper hover:text-ink'
                 }`}
               >
-                {s.tabLabel}
+                {s.stepNumber} · {s.tabLabel}
               </button>
             );
           })}
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-          <div className="mb-3 flex items-center justify-between border-b border-stone-100 pb-2.5">
-            <span className="font-display text-xs font-bold text-stone-900">
-              {PREVIEW_SCREENS.find((s) => s.id === mobileScreen)?.title}
-            </span>
+        <div className="mx-auto w-full max-w-[300px]">
+          <button
+            type="button"
+            onClick={() => onOpenGallery(mobileScreen)}
+            aria-label={`Open full studio gallery preview of ${activeMobileMeta.title}`}
+            className="block w-full rounded-[2.6rem] text-left"
+          >
+            <PhoneFrame activeTab={ACTIVE_TAB_BY_SCREEN[mobileScreen]}>
+              <PhoneScreenContent screenId={mobileScreen} />
+            </PhoneFrame>
+          </button>
+
+          <div className="mt-3 text-center">
             <button
               type="button"
               onClick={() => onOpenGallery(mobileScreen)}
-              className="text-xs font-semibold text-amber-800 hover:underline"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-accent-ink hover:underline"
             >
-              Expand
+              Tour all 4 studio screens
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-          <ScreenMockupBody screenId={mobileScreen} compact />
         </div>
       </div>
 
-      {/* Desktop Viewport: Staggered Editorial Dual-Screen Device Preview */}
-      <div className="hidden lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start">
-        <button
-          type="button"
-          onClick={() => onOpenGallery('estimator')}
-          className="col-span-7 rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-700/60 hover:shadow-sm"
-        >
-          <div className="mb-3 flex items-center justify-between border-b border-stone-100 pb-2.5">
-            <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-stone-900">
-              <Sparkles className="h-3.5 w-3.5 text-amber-700" />
-              AI Photo Estimator
-            </span>
-            <span className="font-mono text-xs text-stone-500">Screen 01</span>
-          </div>
-          <ScreenMockupBody screenId="estimator" compact />
-        </button>
-
-        <div className="col-span-5 space-y-4 pt-8">
-          <button
-            type="button"
-            onClick={() => onOpenGallery('channels')}
-            className="w-full rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs transition-all hover:border-amber-700/60 hover:shadow-sm"
-          >
-            <div className="mb-2.5 flex items-center justify-between border-b border-stone-100 pb-2">
-              <span className="font-display text-xs font-bold text-stone-900">4-Channel Tags</span>
-              <span className="font-mono text-xs text-stone-500">Screen 02</span>
-            </div>
-            <ScreenMockupBody screenId="channels" compact />
-          </button>
-
+      {/* Desktop Viewport: Overlapping Editorial Dual-Phone Showcase */}
+      <div className="hidden lg:block">
+        <div className="relative flex items-start justify-center py-2">
+          {/* Left Back Phone: Show Roll-Up / Workshop Pulse — slightly lower & counter-clockwise tilt */}
           <button
             type="button"
             onClick={() => onOpenGallery('show_rollup')}
-            className="w-full rounded-2xl border border-stone-200 bg-stone-900 p-4 text-left text-white transition-all hover:bg-stone-800"
+            aria-label="Open Studio Screenshot Gallery to Show Profit Roll-Up"
+            className="group relative z-10 mt-10 w-[262px] shrink-0 -rotate-2 rounded-[2.6rem] text-left transition-transform duration-200 hover:-translate-y-1.5 hover:z-30 motion-reduce:rotate-0 motion-reduce:transition-none xl:w-[276px]"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-amber-300">Saturday Market Roll-Up</span>
-              <span className="font-mono text-xs text-stone-400">18 pcs</span>
-            </div>
-            <p className="mt-1.5 font-mono text-xl font-bold tabular-nums">$1,960 gross · $58/hr</p>
-            <p className="mt-1 text-xs text-stone-300">Click to preview all 4 workshop screens</p>
+            <PhoneFrame activeTab="home" time="9:41" className="min-h-[492px]">
+              <PhoneScreenContent screenId="show_rollup" />
+            </PhoneFrame>
+          </button>
+
+          {/* Right Front Phone: AI Photo Estimator — slightly higher, clockwise tilt, overlapping cleanly */}
+          <button
+            type="button"
+            onClick={() => onOpenGallery('estimator')}
+            aria-label="Open Studio Screenshot Gallery to AI Photo Estimator"
+            className="group relative z-20 -ml-6 w-[268px] shrink-0 rotate-2 rounded-[2.6rem] text-left transition-transform duration-200 hover:-translate-y-1.5 motion-reduce:rotate-0 motion-reduce:transition-none xl:-ml-5 xl:w-[284px]"
+          >
+            <PhoneFrame
+              activeTab="price"
+              time="9:42"
+              className="min-h-[504px] shadow-[0_30px_68px_-18px_rgba(35,28,22,0.48)]"
+            >
+              <PhoneScreenContent screenId="estimator" />
+            </PhoneFrame>
+          </button>
+        </div>
+
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            onClick={() => onOpenGallery('estimator')}
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-ink-soft transition-colors hover:text-accent-ink"
+          >
+            Click either screen to tour all 4 studio views
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -369,98 +658,141 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="preview-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-walnut/65 p-3 sm:p-6 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl"
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-line bg-paper shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-line bg-paper-raised px-5 py-4 sm:px-8 sm:py-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-              Interactive App Preview
+            <p className="text-xs font-semibold text-accent-ink">
+              Inside {SITE_CONFIG.brand.name}
             </p>
-            <h2 id="preview-modal-title" className="text-lg font-bold text-stone-900">
-              {current.title}
+            <h2
+              id="preview-modal-title"
+              className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl"
+            >
+              Studio Screenshot Gallery
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close preview modal"
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+            aria-label="Close studio screenshot gallery"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-ink-soft transition-colors hover:bg-paper-raised hover:text-ink"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Screen Tabs */}
-        <div className="grid grid-cols-2 gap-1.5 border-b border-stone-200 bg-stone-50 px-5 py-3 sm:grid-cols-4">
-          {PREVIEW_SCREENS.map((s) => {
-            const Icon = s.icon;
-            const active = s.id === activeId;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setActiveId(s.id)}
-                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-stone-900 text-white'
-                    : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-amber-400' : 'text-stone-500'}`} />
-                {s.tabLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active Screen Stage */}
-        <div className="max-h-[65vh] overflow-y-auto p-5 sm:p-6 space-y-4">
-          <p className="text-sm text-stone-700">{current.caption}</p>
-          <div className="rounded-2xl border border-stone-200 bg-[#FAF9F6] p-4 sm:p-5">
-            <ScreenMockupBody screenId={activeId} />
-          </div>
-        </div>
-
-        {/* Footer Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={goPrev}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-100"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
-            </button>
-            <span className="font-mono text-xs text-stone-600 tabular-nums">
-              {activeIdx + 1} / {PREVIEW_SCREENS.length}
-            </span>
-            <button
-              type="button"
-              onClick={goNext}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-100"
-            >
-              Next
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onStartTrial();
-            }}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-700 px-4 text-xs font-semibold text-white hover:bg-amber-800"
+        {/* Scrollable Gallery Content */}
+        <div className="overflow-y-auto px-5 py-5 sm:px-8 sm:py-6 space-y-6">
+          {/* Numbered Screen Selector Tabs */}
+          <div
+            role="tablist"
+            aria-label="Studio screenshots"
+            className="flex flex-wrap gap-2"
           >
-            Start 7-Day Free Trial — No Card
-          </button>
+            {PREVIEW_SCREENS.map((s) => {
+              const active = s.id === activeId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveId(s.id)}
+                  className={`min-h-11 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'border-walnut bg-walnut text-paper'
+                      : 'border-line bg-paper-raised text-ink-soft hover:bg-paper hover:text-ink'
+                  }`}
+                >
+                  {s.stepNumber} · {s.tabLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 2-Column Showcase: Framed Phone Left + Editorial Copy & CTA Right */}
+          <div className="grid gap-8 md:grid-cols-12 md:items-center">
+            {/* Left: Realistic Smartphone Frame + Pagination */}
+            <div className="flex flex-col items-center md:col-span-6">
+              <div className="w-full max-w-[292px]">
+                <PhoneFrame
+                  activeTab={ACTIVE_TAB_BY_SCREEN[activeId]}
+                  time="9:41"
+                  className="min-h-[504px]"
+                >
+                  <PhoneScreenContent screenId={activeId} />
+                </PhoneFrame>
+              </div>
+
+              <div className="mt-5 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous screen"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper-raised text-ink transition-colors hover:bg-paper"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span className="money min-w-[44px] text-center text-xs text-ink-soft">
+                  {activeIdx + 1} / {PREVIEW_SCREENS.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next screen"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper-raised text-ink transition-colors hover:bg-paper"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Screen Story, Highlights & Primary Trial CTA */}
+            <div className="space-y-5 md:col-span-6">
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-accent-ink">{current.kicker}</p>
+                <h3 className="font-display text-2xl font-bold leading-tight text-ink sm:text-3xl">
+                  {current.headline}
+                </h3>
+                <p className="text-sm leading-relaxed text-ink-soft">{current.caption}</p>
+              </div>
+
+              <ul className="space-y-2.5">
+                {current.highlights.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-ink">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-glow/30 text-accent-ink">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="border-t border-line pt-5 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartTrial();
+                  }}
+                  className="btn-dark w-full min-h-12 text-sm"
+                >
+                  <Sparkles className="h-4 w-4 text-glow" aria-hidden="true" />
+                  Start 7-Day Free Trial
+                </button>
+                <p className="text-center text-xs text-ink-soft">
+                  7-day Pro trial, no credit card required. Auto-returns to Free tier on Day 8.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

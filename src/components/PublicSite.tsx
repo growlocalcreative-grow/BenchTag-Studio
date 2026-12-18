@@ -662,8 +662,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {route === '/' && (
           <div className="space-y-16 sm:space-y-20">
             {/* 1. High-Converting Editorial Hero */}
-            <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
-              <div className="space-y-5 lg:col-span-6">
+            <section className="grid gap-10 lg:grid-cols-12 lg:gap-8 xl:gap-10 lg:items-center">
+              <div className="space-y-5 lg:col-span-5">
                 <BrandFlourish />
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
                   Built for Woodworkers · {PLAN_LIMITS.trial.durationDays}-Day Free Trial, No Card
@@ -697,7 +697,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 </div>
 
                 {/* Compact 3-Item Plain-English Benefit Line */}
-                <div className="grid grid-cols-1 gap-2.5 pt-2 text-xs font-medium text-stone-700 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2.5 pt-2 text-xs font-medium text-stone-700 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-700" />
                     No credit card to try Pro
@@ -714,7 +714,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </div>
 
               {/* Staggered Interactive Device Preview Mockups (Desktop) / Screen Switcher (Mobile) */}
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-7">
                 <HeroDeviceMockups onOpenGallery={openPreview} />
               </div>
             </section>

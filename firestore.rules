@@ -1,0 +1,374 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'growlocalcreative@gmail.com';
+    }
+
+    function hasParentProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.userId == userId;
+    }
+
+    // Backward-compatible optional billing/trial field validation so existing live records never break
+    function hasValidOptionalBillingFields(data) {
+      return (!('planTier' in data) || data.planTier in ['free', 'trial', 'pro'])
+        && (!('billingInterval' in data) || data.billingInterval in ['monthly', 'annual', 'none'])
+        && (!('trialStartedAt' in data) || (data.trialStartedAt is string && data.trialStartedAt.size() <= 40))
+        && (!('trialEndsAt' in data) || (data.trialEndsAt is string && data.trialEndsAt.size() <= 40))
+        && (!('trialConverted' in data) || data.trialConverted is bool)
+        && (!('freeAiUsesUsed' in data) || (data.freeAiUsesUsed is number && data.freeAiUsesUsed >= 0 && data.freeAiUsesUsed <= 20))
+        && (!('trialAiUsesUsed' in data) || (data.trialAiUsesUsed is number && data.trialAiUsesUsed >= 0 && data.trialAiUsesUsed <= 50))
+        && (!('proAiUsesUsed' in data) || (data.proAiUsesUsed is number && data.proAiUsesUsed >= 0 && data.proAiUsesUsed <= 500))
+        && (!('proUsagePeriod' in data) || (data.proUsagePeriod is string && data.proUsagePeriod.size() <= 10))
+        && (!('scheduledDay5EmailId' in data) || (data.scheduledDay5EmailId is string && data.scheduledDay5EmailId.size() <= 120))
+        && (!('scheduledDay8EmailId' in data) || (data.scheduledDay8EmailId is string && data.scheduledDay8EmailId.size() <= 120))
+        && (!('welcomeEmailSent' in data) || data.welcomeEmailSent is bool)
+        && (!('trialEndedEmailHandled' in data) || data.trialEndedEmailHandled is bool);
+    }
+
+    // Entity validation blueprints (strict schema + size bounds matching firebase-blueprint.json)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'email', 'shopName',
+          'hourlyRate', 'profitMode', 'defaultProfitMarginPct', 'defaultDesiredProfit',
+          'defaultMarketplaceBuffer', 'defaultBoothOverheadPerItem',
+          'defaultShippingSuppliesCost', 'defaultShippingPlatformFeePct',
+          'regionLabel', 'collections', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'email', 'shopName',
+          'hourlyRate', 'profitMode', 'defaultProfitMarginPct', 'defaultDesiredProfit',
+          'defaultMarketplaceBuffer', 'defaultBoothOverheadPerItem',
+          'defaultShippingSuppliesCost', 'defaultShippingPlatformFeePct',
+          'regionLabel', 'collections',
+          'planTier', 'billingInterval', 'trialStartedAt', 'trialEndsAt',
+          'trialConverted', 'freeAiUsesUsed', 'trialAiUsesUsed', 'proAiUsesUsed',
+          'proUsagePeriod', 'scheduledDay5EmailId', 'scheduledDay8EmailId',
+          'welcomeEmailSent', 'trialEndedEmailHandled',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 80
+        && data.email is string && data.email.size() <= 160
+        && data.shopName is string && data.shopName.size() <= 100
+        && data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 500
+        && data.profitMode in ['percent', 'flat']
+        && data.defaultProfitMarginPct is number && data.defaultProfitMarginPct >= 0 && data.defaultProfitMarginPct <= 500
+        && data.defaultDesiredProfit is number && data.defaultDesiredProfit >= 0 && data.defaultDesiredProfit <= 50000
+        && data.defaultMarketplaceBuffer is number && data.defaultMarketplaceBuffer >= 0 && data.defaultMarketplaceBuffer <= 500
+        && data.defaultBoothOverheadPerItem is number && data.defaultBoothOverheadPerItem >= 0 && data.defaultBoothOverheadPerItem <= 500
+        && data.defaultShippingSuppliesCost is number && data.defaultShippingSuppliesCost >= 0 && data.defaultShippingSuppliesCost <= 500
+        && data.defaultShippingPlatformFeePct is number && data.defaultShippingPlatformFeePct >= 0 && data.defaultShippingPlatformFeePct <= 50
+        && data.regionLabel is string && data.regionLabel.size() <= 80
+        && data.collections is list && data.collections.size() <= 15
+        && (data.collections.size() == 0 || (data.collections[0] is string && data.collections[0].size() >= 1 && data.collections[0].size() <= 80))
+        && hasValidOptionalBillingFields(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWoodItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'title', 'woodType', 'dimensions', 'notes',
+          'collectionName', 'status', 'materialsCost', 'hoursSpent', 'hourlyRate',
+          'profitMode', 'profitTarget', 'marketplaceBuffer', 'boothOverhead',
+          'shippingSuppliesCost', 'shippingFeePct', 'bundleQuantity', 'bundleDiscountPct',
+          'marketplacePrice', 'craftFairPrice', 'shippedPrice', 'bundlePrice',
+          'baseCost', 'estimatedProfit', 'profitMarginPct',
+          'photoUrl', 'photoStoragePath', 'aiSummary',
+          'compLow', 'compTypical', 'compHigh', 'listingDraft',
+          'readyChannels', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'title', 'woodType', 'dimensions', 'notes',
+          'collectionName', 'status', 'materialsCost', 'hoursSpent', 'hourlyRate',
+          'profitMode', 'profitTarget', 'marketplaceBuffer', 'boothOverhead',
+          'shippingSuppliesCost', 'shippingFeePct', 'bundleQuantity', 'bundleDiscountPct',
+          'marketplacePrice', 'craftFairPrice', 'shippedPrice', 'bundlePrice',
+          'baseCost', 'estimatedProfit', 'profitMarginPct',
+          'photoUrl', 'photoStoragePath', 'aiSummary',
+          'compLow', 'compTypical', 'compHigh', 'listingDraft',
+          'readyChannels', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == itemId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.woodType is string && data.woodType.size() <= 80
+        && data.dimensions is string && data.dimensions.size() <= 80
+        && data.notes is string && data.notes.size() <= 1500
+        && data.collectionName is string && data.collectionName.size() <= 80
+        && data.status in ['draft', 'priced', 'listed', 'sold']
+        && data.materialsCost is number && data.materialsCost >= 0 && data.materialsCost <= 100000
+        && data.hoursSpent is number && data.hoursSpent >= 0 && data.hoursSpent <= 1000
+        && data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 500
+        && data.profitMode in ['percent', 'flat']
+        && data.profitTarget is number && data.profitTarget >= 0 && data.profitTarget <= 100000
+        && data.marketplaceBuffer is number && data.marketplaceBuffer >= 0 && data.marketplaceBuffer <= 5000
+        && data.boothOverhead is number && data.boothOverhead >= 0 && data.boothOverhead <= 5000
+        && data.shippingSuppliesCost is number && data.shippingSuppliesCost >= 0 && data.shippingSuppliesCost <= 5000
+        && data.shippingFeePct is number && data.shippingFeePct >= 0 && data.shippingFeePct <= 50
+        && data.bundleQuantity is number && data.bundleQuantity >= 1 && data.bundleQuantity <= 100
+        && data.bundleDiscountPct is number && data.bundleDiscountPct >= 0 && data.bundleDiscountPct <= 60
+        && data.marketplacePrice is number && data.marketplacePrice >= 0 && data.marketplacePrice <= 500000
+        && data.craftFairPrice is number && data.craftFairPrice >= 0 && data.craftFairPrice <= 500000
+        && data.shippedPrice is number && data.shippedPrice >= 0 && data.shippedPrice <= 500000
+        && data.bundlePrice is number && data.bundlePrice >= 0 && data.bundlePrice <= 500000
+        && data.baseCost is number && data.baseCost >= 0 && data.baseCost <= 500000
+        && data.estimatedProfit is number && data.estimatedProfit >= -500000 && data.estimatedProfit <= 500000
+        && data.profitMarginPct is number && data.profitMarginPct >= -100 && data.profitMarginPct <= 1000
+        && data.photoUrl is string && data.photoUrl.size() <= 2000
+        && data.photoStoragePath is string && data.photoStoragePath.size() <= 500
+        && data.aiSummary is string && data.aiSummary.size() <= 2000
+        && data.compLow is number && data.compLow >= 0 && data.compLow <= 500000
+        && data.compTypical is number && data.compTypical >= 0 && data.compTypical <= 500000
+        && data.compHigh is number && data.compHigh >= 0 && data.compHigh <= 500000
+        && data.listingDraft is string && data.listingDraft.size() <= 3000
+        && data.readyChannels is list && data.readyChannels.size() <= 4
+        && data.readyChannels.hasOnly(['marketplace', 'craft_fair', 'shipped', 'bundle'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceComp(data, userId, compId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'itemName', 'woodType', 'channel',
+          'compType', 'price', 'regionNote', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'itemName', 'woodType', 'channel',
+          'compType', 'price', 'regionNote', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == compId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.woodType is string && data.woodType.size() <= 80
+        && data.channel in ['Facebook Marketplace', 'Craft Fair', 'Etsy / Shipped', 'Local Shop', 'Other']
+        && data.compType in ['seen', 'sold']
+        && data.price is number && data.price >= 0 && data.price <= 500000
+        && data.regionNote is string && data.regionNote.size() <= 80
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketEvent(data, userId, eventId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'eventDate', 'location',
+          'boothFee', 'expectedUnits', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'eventDate', 'location',
+          'boothFee', 'expectedUnits', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == eventId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.eventDate is string && data.eventDate.size() <= 40
+        && data.location is string && data.location.size() <= 120
+        && data.boothFee is number && data.boothFee >= 0 && data.boothFee <= 50000
+        && data.expectedUnits is number && data.expectedUnits >= 1 && data.expectedUnits <= 10000
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. User Profile (PII isolated strictly to owner; no list access)
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update shop settings & defaults
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'shopName',
+            'hourlyRate', 'profitMode', 'defaultProfitMarginPct', 'defaultDesiredProfit',
+            'defaultMarketplaceBuffer', 'defaultBoothOverheadPerItem',
+            'defaultShippingSuppliesCost', 'defaultShippingPlatformFeePct',
+            'regionLabel', 'updatedAt'
+          ])
+          ||
+          // Action: Update seasonal collections list
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'collections', 'updatedAt'
+          ])
+          ||
+          // Action: Update trial/plan state, AI usage counters, or scheduled lifecycle email IDs
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'planTier', 'billingInterval', 'trialStartedAt', 'trialEndsAt',
+            'trialConverted', 'freeAiUsesUsed', 'trialAiUsesUsed', 'proAiUsesUsed',
+            'proUsagePeriod', 'scheduledDay5EmailId', 'scheduledDay8EmailId',
+            'welcomeEmailSent', 'trialEndedEmailHandled', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // 2. User Wood Items subcollection
+      match /items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWoodItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWoodItem(incoming(), userId, itemId)
+          && existing().status != 'sold'
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId)
+          && (
+            // Action: Edit full item details, costs, AI estimate, and prices
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'woodType', 'dimensions', 'notes', 'collectionName', 'status',
+              'materialsCost', 'hoursSpent', 'hourlyRate', 'profitMode', 'profitTarget',
+              'marketplaceBuffer', 'boothOverhead', 'shippingSuppliesCost', 'shippingFeePct',
+              'bundleQuantity', 'bundleDiscountPct',
+              'marketplacePrice', 'craftFairPrice', 'shippedPrice', 'bundlePrice',
+              'baseCost', 'estimatedProfit', 'profitMarginPct',
+              'photoUrl', 'photoStoragePath', 'aiSummary',
+              'compLow', 'compTypical', 'compHigh', 'listingDraft',
+              'readyChannels', 'updatedAt'
+            ])
+            ||
+            // Action: Drag-and-drop move between seasonal collections
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'collectionName', 'updatedAt'
+            ])
+            ||
+            // Action: Quick status transition (e.g., draft -> priced -> listed -> sold)
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // 3. User Price Comps subcollection
+      match /comps/{compId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(compId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(compId)
+          && isValidPriceComp(incoming(), userId, compId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(compId)
+          && isValidPriceComp(incoming(), userId, compId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemName', 'woodType', 'channel', 'compType', 'price', 'regionNote', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(compId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // 4. User Craft Fair / Market Events subcollection
+      match /events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(eventId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidMarketEvent(incoming(), userId, eventId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidMarketEvent(incoming(), userId, eventId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'eventDate', 'location', 'boothFee', 'expectedUnits', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}

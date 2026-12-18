@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private woodworker shop profile and default pricing rates isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "hourlyRate": {
+          "type": "number"
+        },
+        "profitMode": {
+          "type": "string",
+          "enum": ["percent", "flat"]
+        },
+        "defaultProfitMarginPct": {
+          "type": "number"
+        },
+        "defaultDesiredProfit": {
+          "type": "number"
+        },
+        "defaultMarketplaceBuffer": {
+          "type": "number"
+        },
+        "defaultBoothOverheadPerItem": {
+          "type": "number"
+        },
+        "defaultShippingSuppliesCost": {
+          "type": "number"
+        },
+        "defaultShippingPlatformFeePct": {
+          "type": "number"
+        },
+        "regionLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "collections": {
+          "type": "array",
+          "description": "Up to 15 custom seasonal collection labels."
+        },
+        "planTier": {
+          "type": "string",
+          "enum": ["free", "trial", "pro"]
+        },
+        "billingInterval": {
+          "type": "string",
+          "enum": ["monthly", "annual", "none"]
+        },
+        "trialStartedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "trialEndsAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "trialConverted": {
+          "type": "boolean"
+        },
+        "freeAiUsesUsed": {
+          "type": "number"
+        },
+        "trialAiUsesUsed": {
+          "type": "number"
+        },
+        "proAiUsesUsed": {
+          "type": "number"
+        },
+        "proUsagePeriod": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "scheduledDay5EmailId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "scheduledDay8EmailId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "welcomeEmailSent": {
+          "type": "boolean"
+        },
+        "trialEndedEmailHandled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "shopName",
+        "hourlyRate",
+        "profitMode",
+        "defaultProfitMarginPct",
+        "defaultDesiredProfit",
+        "defaultMarketplaceBuffer",
+        "defaultBoothOverheadPerItem",
+        "defaultShippingSuppliesCost",
+        "defaultShippingPlatformFeePct",
+        "regionLabel",
+        "collections",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WoodItem": {
+      "title": "WoodItem",
+      "description": "A handcrafted woodworking piece with cost math, channel pricing, AI photo comp estimates, and listing draft.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "woodType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "dimensions": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "collectionName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "priced", "listed", "sold"]
+        },
+        "materialsCost": { "type": "number" },
+        "hoursSpent": { "type": "number" },
+        "hourlyRate": { "type": "number" },
+        "profitMode": {
+          "type": "string",
+          "enum": ["percent", "flat"]
+        },
+        "profitTarget": { "type": "number" },
+        "marketplaceBuffer": { "type": "number" },
+        "boothOverhead": { "type": "number" },
+        "shippingSuppliesCost": { "type": "number" },
+        "shippingFeePct": { "type": "number" },
+        "bundleQuantity": { "type": "number" },
+        "bundleDiscountPct": { "type": "number" },
+        "marketplacePrice": { "type": "number" },
+        "craftFairPrice": { "type": "number" },
+        "shippedPrice": { "type": "number" },
+        "bundlePrice": { "type": "number" },
+        "baseCost": { "type": "number" },
+        "estimatedProfit": { "type": "number" },
+        "profitMarginPct": { "type": "number" },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "photoStoragePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "aiSummary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "compLow": { "type": "number" },
+        "compTypical": { "type": "number" },
+        "compHigh": { "type": "number" },
+        "listingDraft": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "readyChannels": {
+          "type": "array",
+          "description": "Up to 4 channel identifiers ready for sale."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "woodType",
+        "dimensions",
+        "notes",
+        "collectionName",
+        "status",
+        "materialsCost",
+        "hoursSpent",
+        "hourlyRate",
+        "profitMode",
+        "profitTarget",
+        "marketplaceBuffer",
+        "boothOverhead",
+        "shippingSuppliesCost",
+        "shippingFeePct",
+        "bundleQuantity",
+        "bundleDiscountPct",
+        "marketplacePrice",
+        "craftFairPrice",
+        "shippedPrice",
+        "bundlePrice",
+        "baseCost",
+        "estimatedProfit",
+        "profitMarginPct",
+        "photoUrl",
+        "photoStoragePath",
+        "aiSummary",
+        "compLow",
+        "compTypical",
+        "compHigh",
+        "listingDraft",
+        "readyChannels",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PriceComp": {
+      "title": "PriceComp",
+      "description": "Observed or sold market price comparable saved by a woodworker for future pricing reference.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "woodType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["Facebook Marketplace", "Craft Fair", "Etsy / Shipped", "Local Shop", "Other"]
+        },
+        "compType": {
+          "type": "string",
+          "enum": ["seen", "sold"]
+        },
+        "price": { "type": "number" },
+        "regionNote": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "itemName",
+        "woodType",
+        "channel",
+        "compType",
+        "price",
+        "regionNote",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketEvent": {
+      "title": "MarketEvent",
+      "description": "Optional craft fair or local market event used to budget booth fees and per-item overhead.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "eventDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "boothFee": { "type": "number" },
+        "expectedUnits": { "type": "number" },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "eventDate",
+        "location",
+        "boothFee",
+        "expectedUnits",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private shop profile and default pricing rates for an authenticated woodworker."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/WoodItem" },
+      "description": "Private saved woodworking pieces, channel prices, AI photo estimates, and collection assignments."
+    },
+    "/users/{userId}/comps/{compId}": {
+      "schema": { "$ref": "#/entities/PriceComp" },
+      "description": "Private observed and sold market price comparables."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/MarketEvent" },
+      "description": "Private craft fair and market event booth budgets."
+    }
+  }
+}

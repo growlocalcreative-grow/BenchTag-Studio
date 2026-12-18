@@ -1,0 +1,10 @@
+{
+  "name": "BenchTag",
+  "description": "Nationwide woodworking pricing calculator, AI photo estimator, and channel price guide for US makers selling on Facebook Marketplace, craft fairs, and shipped orders.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

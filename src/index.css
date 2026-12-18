@@ -4,6 +4,18 @@
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #F6F2EB;
+  --color-paper-raised: #FFFDF9;
+  --color-line: #E2D9CA;
+  --color-ink: #231C16;
+  --color-ink-soft: #5C4E3F;
+  --color-walnut: #2B211A;
+  --color-walnut-soft: #4A3B2F;
+  --color-glow: #F2B35E;
+  --color-accent: #B45309;
+  --color-accent-ink: #8A4B0F;
+  --radius-card: 1.25rem;
 }
 
 @layer base {
@@ -14,17 +26,33 @@
   }
 
   body {
+    background: var(--color-paper);
+    color: var(--color-ink);
     font-size: 1rem;
-    line-height: 1.6;
+    line-height: 1.5;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
-  .tabular-nums {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .money {
+    font-family: var(--font-mono);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .print-only {
+    display: none;
   }
 
   .pb-safe {

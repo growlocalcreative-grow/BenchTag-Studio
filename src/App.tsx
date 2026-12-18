@@ -96,6 +96,11 @@ const AppRouter: React.FC = () => {
     document.title = seo.title;
   }, [route]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.getElementById('main-content')?.focus({ preventScroll: true });
+  }, [route]);
+
   const isVerifiedSignedIn = Boolean(user && user.emailVerified);
 
   // Trigger first-time onboarding walkthrough once when entering the workspace
@@ -141,9 +146,9 @@ const AppRouter: React.FC = () => {
   // Wait briefly for Firebase Auth initialization before guarding workspace routes
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F8F7]">
-        <div className="flex items-center gap-3 text-sm font-medium text-stone-600">
-          <Loader2 className="h-5 w-5 animate-spin text-amber-700" />
+      <div role="status" aria-live="polite" className="flex min-h-screen items-center justify-center bg-paper">
+        <div className="flex items-center gap-3 text-sm font-medium text-ink-soft">
+          <Loader2 className="h-5 w-5 animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />
           <span>Opening your workshop...</span>
         </div>
       </div>
